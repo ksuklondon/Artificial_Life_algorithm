@@ -1,40 +1,39 @@
-
 /* Sztuczne życie v.2.1
-   Copyright Feliks Kurp 2020
+
 */
 
 import java.util.ArrayList;
 
 class Init {
     static final int SIZE_WORLD = 10; //rozmiar świata - NIE ZMIENIAĆ
-    static final int NUM_TACT = 100; //całkowita liczba taktów
+    static final int NUM_TACT = 150; //całkowita liczba taktów
     static final int VEW_NUM_TACT = 10; //co ile taktów wyświetla wyniki
-    static final int START_NUM_CREEPERS = 500; //początkowa liczba pełzaczy
+    static final int START_NUM_CREEPERS = 700; //początkowa liczba pełzaczy
     static final int START_NUM_BACT = 500; //początkowa liczba bakterii
     static final int CREEPER_ENERGY_PRO_LIFE = 1;  //ilość energii potrzebna do urodzenia nowego pełzacza
-    static final int CREEPER_INITIAL_ENERGY = 1; //zapas eneergii nowo urodzonego pełzacza
-    static final int CREEPER_ENERGY_RESERVE = 4; //rezerwa energii zostawiana podczas rodzenia nowego pełzacza
-                                              //potrzebna do przetrwania, gdy jest mało pożywienia
+    static final int CREEPER_INITIAL_ENERGY = 2; //zapas eneergii nowo urodzonego pełzacza
+    static final int CREEPER_ENERGY_RESERVE = 2; //rezerwa energii zostawiana podczas rodzenia nowego pełzacza
+    //potrzebna do przetrwania, gdy jest mało pożywienia
     static final int MAX_CREEPER_NUM_BORN_PER_TACK = 5; //maksymalna liczba pełzaczy rodzonych przez jednego
-                                                        //pełzacza w jednym takcie.
+    //pełzacza w jednym takcie.
     // Liczba pełzaczy, które mogą się urodzić w jednym takcie jest ograniczona przez ilość energii pełzacza po
     // odjęciu CREEPER_ENERGY_RESERVE. Pełzacz nie może zgromadzić zbyt dużo energii, ponieważ gdy tylko
     // przekracza poziom energii równy CREEPER_ENERGY_PRO_LIFE + CREEPER_ENERGY_RESERVE w następnym takcie
-    // rodzi co najmniej jednego pełzacza i jego poziom energii jest zmniejszany o CREEPER_ENERGY_PRO_LIFE
+    // rodzi co najmniej jednego pełzacza i jego poziom energii jest zmniejszana o CREEPER_ENERGY_PRO_LIFE
     // na każdego urodzonego pełzacza.
 
-    static final int MAX_BACT_EATEN_BY_CREEPER = 15; //Maksymalna liczba bakterii zjadanych przez pełzacza
-                                                    //w jednym takcie
-    static final double BACT_MULTIPLICATION_RATE = 0.8; //współczynnik rozmnażania bakterii - tyle nowych bakterii
-                                                      //powstaje z jednej backterii w każdym takcie.
-                                                      //MOŻE PRZYJMOWAĆ WARTOŚCI UŁAMKOWE.
+    static final int MAX_BACT_EATEN_BY_CREEPER = 16; //Maksymalna liczba bakterii zjadanych przez pełzacza
+    //w jednym takcie
+    static final double BACT_MULTIPLICATION_RATE = 0.5; //współczynnik rozmnażania bakterii - tyle nowych bakterii
+    //powstaje z jednej backterii w każdym takcie.
+    //MOŻE PRZYJMOWAĆ WARTOŚCI UŁAMKOWE.
     static final double BACT_SPREAD_RATE = 0.5; //współczynnik rozprzestrzeniania nowo urodzonych bakterii.
-                                                //DOPUSZCZALNY ZAKRES: od 0 do 1
-                                                //Np. przy wsp. = 0.7, 70% zostaje w komórce,
-                                                //w której się urodziła, a 30% przenosi się
-                                                //do sąsiednich losowo wybranych
+    //DOPUSZCZALNY ZAKRES: od 0 do 1
+    //Np. przy wsp. = 0.7, 70% zostaje w komórce,
+    //w której się urodziła, a 30% przenosi się
+    //do sąsiednich losowo wybranych
     static final int BACT_NUM_LIMIT = 1000000; //graniczna liczba bakterii dla całego świata.
-                                                 //Po przekroczeniu tej liczby komórki umierają/koniec symulacji.
+    //Po przekroczeniu tej liczby komórki umierają/koniec symulacji.
 
     //lista modyfikatorów pozycji - w niej określamy, które miejsca (względem obecnego położenia)
     //mają być sprawdzane/uwzględniane przy przemieszczaniu się pełzaczy lub bakterii z obecnego położenia
@@ -52,6 +51,30 @@ class Init {
 //        locationModifiers.add(new LocationModifier(1, -1));
         return locationModifiers;
     }
+
+    // ============================================================
+    // ETAP 2 – CHOROBA I LECZENIE
+    // ============================================================
+
+    // --- ZAKAŻENIE ---
+    static final boolean DISEASE_ENABLED = true;
+    static final String DISEASE_TYPE = "CONSTANT";
+    // dostępne typy: "SINGLE" | "CONSTANT" | "DECREASING"
+
+    static final int DISEASE_START_TACK = 50;
+    static final int DISEASE_BACT_SINGLE = 800;      // dla SINGLE: jednorazowa dawka bakterii
+    static final int DISEASE_BACT_PER_TACK = 250;    // dla CONSTANT i DECREASING: dawka na takt
+    static final int DISEASE_DURATION = 10;           // dla CONSTANT i DECREASING: czas trwania zakażenia
+
+    // --- LECZENIE ---
+    static final boolean TREATMENT_ENABLED = true;
+    static final String TREATMENT_TYPE = "SINGLE";
+    // dostępne typy: "SINGLE" | "RECTANGULAR" | "DECREASING"
+
+    static final int TREATMENT_START_TACK = 65;
+    static final int TREATMENT_CREEPERS_SINGLE = 600;     // dla SINGLE: jednorazowa dawka pełzaczy
+    static final int TREATMENT_CREEPERS_PER_TACK = 240;   // dla RECTANGULAR i DECREASING: dawka na takt
+    static final int TREATMENT_DURATION = 5;              // dla RECTANGULAR i DECREASING: czas trwania leczenia
 }
 
 class LocationModifier {
@@ -124,16 +147,122 @@ public class ArtLife_2_1 {
         }
     }
 
+    // ============================================================
+    // ETAP 2 – metoda obsługująca zakażenie i leczenie w danym takcie
+    // ============================================================
+    private static void applyIntervention(World mainWorld, int numTact) {
+
+        if (Init.DISEASE_ENABLED) {
+            switch (Init.DISEASE_TYPE) {
+                case "SINGLE":
+                    if (numTact == Init.DISEASE_START_TACK) {
+                        mainWorld.sowBacteries(Init.DISEASE_BACT_SINGLE);
+                        System.out.println(">>> TAKT " + numTact
+                                + ": ZAKAŻENIE jednorazowe – dodano "
+                                + Init.DISEASE_BACT_SINGLE + " bakterii!");
+                    }
+                    break;
+
+                case "CONSTANT":
+                    if (numTact >= Init.DISEASE_START_TACK
+                            && numTact < Init.DISEASE_START_TACK + Init.DISEASE_DURATION) {
+                        mainWorld.sowBacteries(Init.DISEASE_BACT_PER_TACK);
+                        System.out.println(">>> TAKT " + numTact
+                                + ": ZAKAŻENIE stałe – dodano "
+                                + Init.DISEASE_BACT_PER_TACK + " bakterii!");
+                    }
+                    break;
+
+                case "DECREASING":
+                    if (numTact >= Init.DISEASE_START_TACK
+                            && numTact < Init.DISEASE_START_TACK + Init.DISEASE_DURATION) {
+                        int elapsed = numTact - Init.DISEASE_START_TACK;
+                        int dose;
+                        if (Init.DISEASE_DURATION == 1) {
+                            dose = Init.DISEASE_BACT_PER_TACK;
+                        } else {
+                            dose = (int) Math.round(
+                                    Init.DISEASE_BACT_PER_TACK
+                                            * (1.0 - (double) elapsed / (Init.DISEASE_DURATION - 1))
+                            );
+                        }
+                        if (dose > 0) {
+                            mainWorld.sowBacteries(dose);
+                            System.out.println(">>> TAKT " + numTact
+                                    + ": ZAKAŻENIE malejące – dodano " + dose
+                                    + " bakterii (dawka " + (elapsed + 1)
+                                    + "/" + Init.DISEASE_DURATION + ")");
+                        }
+                    }
+                    break;
+
+                default:
+                    System.out.println(">>> Nieznany typ zakażenia: " + Init.DISEASE_TYPE);
+            }
+        }
+
+        if (!Init.TREATMENT_ENABLED) return;
+
+        switch (Init.TREATMENT_TYPE) {
+            case "SINGLE":
+                if (numTact == Init.TREATMENT_START_TACK) {
+                    mainWorld.sowCreepers(Init.TREATMENT_CREEPERS_SINGLE);
+                    System.out.println(">>> TAKT " + numTact
+                            + ": LECZENIE jednorazowe – dodano "
+                            + Init.TREATMENT_CREEPERS_SINGLE + " pełzaczy!");
+                }
+                break;
+
+            case "RECTANGULAR":
+                if (numTact >= Init.TREATMENT_START_TACK
+                        && numTact < Init.TREATMENT_START_TACK + Init.TREATMENT_DURATION) {
+                    mainWorld.sowCreepers(Init.TREATMENT_CREEPERS_PER_TACK);
+                    System.out.println(">>> TAKT " + numTact
+                            + ": LECZENIE prostokątne – dodano "
+                            + Init.TREATMENT_CREEPERS_PER_TACK + " pełzaczy (dawka "
+                            + (numTact - Init.TREATMENT_START_TACK + 1)
+                            + "/" + Init.TREATMENT_DURATION + ")");
+                }
+                break;
+
+            case "DECREASING":
+                if (numTact >= Init.TREATMENT_START_TACK
+                        && numTact < Init.TREATMENT_START_TACK + Init.TREATMENT_DURATION) {
+                    int elapsed = numTact - Init.TREATMENT_START_TACK;
+                    int dose;
+                    if (Init.TREATMENT_DURATION == 1) {
+                        dose = Init.TREATMENT_CREEPERS_PER_TACK;
+                    } else {
+                        dose = (int) Math.round(
+                                Init.TREATMENT_CREEPERS_PER_TACK
+                                        * (1.0 - (double) elapsed / (Init.TREATMENT_DURATION - 1))
+                        );
+                    }
+                    if (dose > 0) {
+                        mainWorld.sowCreepers(dose);
+                        System.out.println(">>> TAKT " + numTact
+                                + ": LECZENIE malejące – dodano " + dose
+                                + " pełzaczy (dawka " + (elapsed + 1)
+                                + "/" + Init.TREATMENT_DURATION + ")");
+                    }
+                }
+                break;
+
+            default:
+                System.out.println(">>> Nieznany typ leczenia: " + Init.TREATMENT_TYPE);
+        }
+    }
+
     public static void main(String[] args) {
         World mainWorld = new World();
         World tempWorld; // dodatkowy świat potrzebny czasowo w trakcie creepersAndBacteriaAction
-                         // do przechowywania nowo urodzonych bakterii (wszystkich) i pełzaczy (tylko tych
-                         // które przemieszczają się do sąsiednich komórek), aby nie zwiększały populacji
-                         // w niewylosowanych jeszcze komórkach.
-                         // Po zakończaniu akcji pełzaczy i bakterii dla wszystkich komórek,
-                         // bakterie i pełzacze z tempWorld są dodawane do odpowiednich komórek mainWorld.
-                         // Przed każdym creepersAndBacteriaAction wykonywanym dla wszystkich komórek mainWorld,
-                         // tworzony jest nowy, pusty tempWorld.
+        // do przechowywania nowo urodzonych bakterii (wszystkich) i pełzaczy (tylko tych
+        // które przemieszczają się do sąsiednich komórek), aby nie zwiększały populacji
+        // w niewylosowanych jeszcze komórkach.
+        // Po zakończaniu akcji pełzaczy i bakterii dla wszystkich komórek,
+        // bakterie i pełzacze z tempWorld są dodawane do odpowiednich komórek mainWorld.
+        // Przed każdym creepersAndBacteriaAction wykonywanym dla wszystkich komórek mainWorld,
+        // tworzony jest nowy, pusty tempWorld.
 
         //--------------------------------------------------------
         //kod do testowania - nie używany w standardowej symulacji
@@ -162,15 +291,18 @@ public class ArtLife_2_1 {
         while (numTact < Init.NUM_TACT && !prematureEndOfSimulation) {
             num = 0;
             while (num < Init.VEW_NUM_TACT && !prematureEndOfSimulation) {
+
+                applyIntervention(mainWorld, numTact); // ETAP 2 – zakażenie i leczenie
+
                 tempWorld = new World();
                 mainWorld.creepersAndBacteriaAction (mainWorld, tempWorld);
                 addNewBornOrganismsToMainWorldCellules (mainWorld, tempWorld);
                 totallyCreepers.add(totalNum(mainWorld, "CREEPERS"));
                 totalBactNum = totalNum(mainWorld, "BACTERIA");
                 totallyBacteria.add(totalBactNum);
-                
+
                 if (totalBactNum > Init.BACT_NUM_LIMIT) prematureEndOfSimulation = true;
-                
+
                 num++;
                 numTact++;
             }
@@ -182,7 +314,7 @@ public class ArtLife_2_1 {
         System.out.println("---------------------------------------");
         System.out.println("Bacteries");
         for (int i = 0; i < totallyCreepers.size(); i++) {
-            System.out.format("%8d%n",  totallyBacteria.get(i));
+            System.out.format("%8d%n", totallyBacteria.get(i));
             //System.out.println(i + "  " + totallyCreepers.get(i) + "  " + totallyBacteria.get(i));
         }
         System.out.println("Creepers");
